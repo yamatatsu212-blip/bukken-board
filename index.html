@@ -1,0 +1,354 @@
+<!DOCTYPE html>
+<html lang="ja"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#14213d">
+<title>物件ボード</title>
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon.png">
+<link rel="apple-touch-icon" href="icon.png">
+<script src="https://cdn.jsdelivr.net/npm/@azure/msal-browser@3.28.1/lib/msal-browser.min.js"></script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Zen+Kaku+Gothic+New:wght@500;700;900&display=swap" rel="stylesheet">
+<style>
+/* VOICE work
+   IDEA 積み木：案件ごとに、正方形のマスを左から右へ積む。全部つかんで動かせる
+   PICTURE 細い行が並ぶ盤そのもの
+   COLOUR 白地、濃紺の文字、売買=青・賃貸=緑
+   TYPE Zen Kaku Gothic New
+   LAYOUT 題と絞り込みを1段、すぐ下に担当ごとの細い行 */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#10141c);--ink:light-dark(#14213d,#e8ecf4);--sub:light-dark(#5b6578,#9aa4b6);--line:light-dark(#dfe4ec,#2a3140);--c-baibai:#2f6fd6;--c-chintai:#16a06a;--c-sonota:#7a8394}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+body{background:var(--bg);color:var(--ink);font:13px/1.4 "Zen Kaku Gothic New","Hiragino Sans",sans-serif;margin:0;overflow-x:clip}
+.band{padding-block:14px 24px;padding-left:max(3vw,16px,env(safe-area-inset-left,0px));padding-right:max(3vw,16px,env(safe-area-inset-right,0px));max-width:1500px;margin:0 auto}
+header{display:flex;flex-wrap:wrap;align-items:center;gap:8px 18px;margin-bottom:6px}
+h1{font-size:20px;line-height:1.1;margin:0;font-weight:900;margin-right:auto}
+.grp{display:flex;gap:4px;align-items:center}
+.grp>span{font-size:12px;color:var(--sub);margin-right:2px}
+.chip{border:1.5px solid var(--line);background:var(--bg);color:var(--ink);border-radius:999px;padding:3px 10px;font:inherit;font-size:12px;cursor:pointer;display:inline-flex;align-items:center;gap:5px}
+.chip i{width:8px;height:8px;border-radius:2px;display:inline-block}
+.chip[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.btn{background:var(--ink);color:var(--bg);border:0;border-radius:8px;padding:5px 11px;font:inherit;font-size:12px;font-weight:700;cursor:pointer}
+.help{font-size:12px;color:var(--sub);margin:0 0 4px;display:flex;flex-wrap:wrap;gap:4px 12px;justify-content:space-between}
+.who{font-size:11px}
+.signin{position:fixed;inset:0;background:var(--bg);display:grid;place-items:center;z-index:20;text-align:center;padding:16px}
+.signin h1{font-size:28px;margin:0 0 8px}.signin p{color:var(--sub);margin:0 0 20px;font-size:15px}.signin .btn{font-size:16px;padding:12px 22px}
+.sec{display:flex;align-items:baseline;gap:8px;margin-top:12px;padding:3px 0;border-bottom:2px solid var(--ink)}
+.sec b{font-size:14px}.sec span{font-size:12px;color:var(--sub)}
+.row{display:grid;grid-template-columns:170px minmax(0,1fr);gap:8px;padding:4px 0;border-bottom:1px solid var(--line);align-items:center}
+.name{border-left:5px solid var(--c);padding:2px 0 2px 8px;cursor:grab;line-height:1.3}
+.name b{font-size:13px;display:block}
+.name small{font-size:11px;color:var(--c);font-weight:700}
+.track{display:flex;gap:4px;overflow-x:auto;padding:2px;min-height:68px;align-items:center}
+.blk{flex:0 0 64px;width:64px;height:64px;border-radius:6px;padding:4px;display:flex;align-items:center;justify-content:center;text-align:center;font-family:inherit;font-size:11px;line-height:1.25;font-weight:700;cursor:grab;border:1.5px solid var(--c);background:color-mix(in srgb,var(--c) 12%,var(--bg));color:var(--ink);overflow:hidden;overflow-wrap:anywhere}
+.blk.sm{font-size:9.5px;line-height:1.2}
+.blk.done{background:var(--bg);border-color:var(--line);color:var(--sub);text-decoration:line-through;font-weight:500}
+.blk.add{flex-basis:30px;width:30px;border:1.5px dashed var(--line);background:transparent;color:var(--sub);font-size:16px;cursor:pointer}
+.dragging{opacity:.35}
+.row.over-t{box-shadow:0 -3px 0 var(--ink)}
+.row.over-b{box-shadow:0 3px 0 var(--ink)}
+.sec.over{background:color-mix(in srgb,var(--ink) 10%,transparent)}
+.blk.over-l{box-shadow:-4px 0 0 var(--ink)}
+.blk.over-r{box-shadow:4px 0 0 var(--ink)}
+.msg{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:10px;font-size:13px;max-width:90vw;z-index:9}
+.empty{font-size:12px;color:var(--sub);padding:8px 0}
+dialog{border:0;border-radius:14px;padding:20px;width:min(380px,92vw);background:var(--bg);color:var(--ink);box-shadow:0 10px 40px rgba(0,0,0,.25);font-size:14px}
+dialog h2{margin:0 0 10px;font-size:17px}
+label{display:block;font-size:13px;margin:8px 0 3px;color:var(--sub)}
+input,select{width:100%;font:inherit;font-size:16px;padding:8px 10px;border:1.5px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink)}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.acts{display:flex;gap:8px;justify-content:flex-end;margin-top:16px;flex-wrap:wrap}
+.del{margin-right:auto}
+.tabs{display:flex;gap:2px;border-bottom:2px solid var(--ink);margin:4px 0 8px}
+.tab{border:0;background:transparent;color:var(--sub);font:inherit;font-size:14px;font-weight:700;padding:7px 16px 6px;border-radius:8px 8px 0 0;cursor:pointer;display:inline-flex;align-items:center;gap:6px}
+.tab[aria-selected=true]{background:var(--ink);color:var(--bg)}
+.tab em{font-style:normal;font-size:11px;background:#d69a12;color:#fff;border-radius:999px;padding:0 7px;line-height:17px}
+.mwrite{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:8px;align-items:start;padding:8px 0 12px;border-bottom:1px solid var(--line)}
+.mwrite select{width:auto;font-size:14px;padding:7px 8px}
+textarea{width:100%;font:inherit;font-size:16px;line-height:1.5;padding:8px 10px;border:1.5px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink);resize:vertical;min-height:42px}
+.mwrite .btn{padding:9px 16px;font-size:14px}
+.mlist{display:flex;flex-direction:column}
+.memo{display:grid;grid-template-columns:28px minmax(0,1fr) auto;gap:8px;align-items:start;padding:8px 0;border-bottom:1px solid var(--line)}
+.memo .ck{width:22px;height:22px;border:2px solid var(--line);border-radius:6px;background:var(--bg);cursor:pointer;margin-top:1px;padding:0;color:var(--bg);font-size:14px;line-height:18px;font-weight:900}
+.memo.done .ck{background:var(--sub);border-color:var(--sub)}
+.memo .mt{font-size:14px;line-height:1.55;white-space:pre-wrap;overflow-wrap:anywhere}
+.memo .mh{display:flex;gap:8px;align-items:center;font-size:11px;color:var(--sub);margin-bottom:2px}
+.memo .to{font-weight:700;color:#fff;border-radius:4px;padding:0 6px;line-height:17px}
+.to-照井{background:#7c4dcc}.to-山本{background:#2f6fd6}.to-共有{background:#7a8394}
+.memo.done .mt{color:var(--sub);text-decoration:line-through}
+.memo .ops{display:flex;gap:4px}
+.memo .ops button{border:1px solid var(--line);background:var(--bg);color:var(--sub);border-radius:6px;font:inherit;font-size:12px;padding:2px 8px;cursor:pointer}
+@media(max-width:640px){.mwrite{grid-template-columns:1fr auto}.mwrite textarea{grid-column:1/-1;grid-row:1}}
+@media(max-width:640px){.row{grid-template-columns:1fr;gap:2px}h1{width:100%}.blk{-webkit-touch-callout:none;user-select:none}.name{user-select:none}.band{padding-top:10px}}
+</style>
+</head><body>
+<div class="signin" id="signin" hidden>
+  <div><h1>物件ボード</h1><p>会社のMicrosoftアカウントで入ってください。</p><button class="btn" id="bSignin">会社のアカウントで入る</button></div>
+</div>
+<div class="band">
+  <header>
+    <h1>物件ボード</h1>
+    <div class="grp vb" id="fWho"></div>
+    <div class="grp vb" id="fCat"></div>
+    <button class="btn vb" id="addProj">＋ 案件</button>
+    <div class="grp vm" id="fTo" hidden></div>
+  </header>
+  <div class="tabs" role="tablist">
+    <button class="tab" role="tab" data-tab="board">物件</button>
+    <button class="tab" role="tab" data-tab="memo">伝達メモ<em id="mCount" hidden></em></button>
+  </div>
+  <div id="vBoard">
+    <p class="help"><span id="help">「＋」でマスを足す。マスも案件も、つかんで動かせます。マスを押すと「済」、ダブルクリックで書き直し。</span><span class="who" id="who"></span></p>
+    <div id="board"></div>
+  </div>
+  <div id="vMemo" hidden>
+    <form class="mwrite" id="mForm">
+      <select id="mTo" aria-label="宛先"><option value="照井">照井さんへ</option><option value="山本">山本さんへ</option><option value="共有">2人へ</option></select>
+      <textarea id="mText" rows="2" placeholder="伝えること（改行もできます）"></textarea>
+      <button class="btn" type="submit">書く</button>
+    </form>
+    <div class="mlist" id="mList"></div>
+  </div>
+</div>
+
+<dialog id="dlg">
+  <form id="frm">
+    <h2 id="dt"></h2>
+    <div id="fProj">
+      <label for="pName">案件の名前</label><input id="pName" placeholder="例：〇〇様 売却">
+      <div class="two">
+        <div><label for="pWho">担当</label><select id="pWho"><option>山本</option><option>照井</option></select></div>
+        <div><label for="pCat">種類</label><select id="pCat"><option value="baibai">売買</option><option value="chintai">賃貸</option><option value="sonota">その他</option></select></div>
+      </div>
+    </div>
+    <div id="fTask">
+      <label for="tText">マスに書くこと</label><input id="tText" placeholder="例：査定書を送る／連絡待ち">
+    </div>
+    <div class="acts">
+      <button type="button" class="chip del" id="bDel"></button>
+      <button type="button" class="chip" id="bCancel">やめる</button>
+      <button type="submit" class="btn" id="bOk"></button>
+    </div>
+  </form>
+</dialog>
+
+<div class="msg" id="msg" hidden></div>
+<script>
+{
+const CATS={baibai:"売買",chintai:"賃貸",sonota:"その他"},WHO=["山本","照井"];
+let data=[],memos=[],tab="board",ft="all",rev=0,fw="all",fc="all",edit=null,drag=null,clickT=null,busy=false;
+const msg=(t,keep)=>{const m=document.getElementById("msg");m.textContent=t;m.hidden=!t;clearTimeout(msg.t);if(t&&!keep)msg.t=setTimeout(()=>m.hidden=true,6000)};
+/* 会社のOneDrive（共有フォルダーの データ\data.json）を読み書きする */
+const CFG={clientId:"45942ef2-ebab-4356-b676-348c44776b9e",tenant:"63628c3e-3211-46a1-87c2-a9ef8cdead7d",
+  driveId:"__DRIVE__",itemId:"__ITEM__",scopes:["Files.ReadWrite.All"]};
+const G="https://graph.microsoft.com/v1.0";
+let etag=null,acct=null;
+const msalApp=new msal.PublicClientApplication({auth:{clientId:CFG.clientId,authority:"https://login.microsoftonline.com/"+CFG.tenant,redirectUri:location.origin+location.pathname},cache:{cacheLocation:"localStorage"}});
+async function token(){
+  try{return (await msalApp.acquireTokenSilent({scopes:CFG.scopes,account:acct})).accessToken}
+  catch(e){await msalApp.acquireTokenRedirect({scopes:CFG.scopes,account:acct});throw e}
+}
+async function gfetch(path,opt={}){
+  const t=await token();opt.headers=Object.assign({Authorization:"Bearer "+t},opt.headers||{});
+  return fetch(G+path,opt);
+}
+const ITEM=()=>`/drives/${CFG.driveId}/items/${CFG.itemId}`;
+const api={
+  async apiLoad(){
+    const r=await gfetch(ITEM()+"/content",{cache:"no-store"});if(!r.ok)throw new Error("load "+r.status);
+    const m=await gfetch(ITEM()+"?$select=eTag",{cache:"no-store"});etag=(await m.json()).eTag;
+    return await r.text();
+  },
+  async apiRev(){const m=await gfetch(ITEM()+"?$select=eTag",{cache:"no-store"});if(!m.ok)return etag;return (await m.json()).eTag},
+  async apiSave(body){
+    const r=await gfetch(ITEM()+"/content",{method:"PUT",headers:{"Content-Type":"application/json","If-Match":etag},body});
+    if(r.status===412||r.status===409)return "conflict";
+    if(!r.ok)throw new Error("save "+r.status);
+    etag=(await r.json()).eTag;return "ok";
+  }
+};
+const gs=(fn,...a)=>api[fn](...a);
+async function load(){
+  const j=JSON.parse(await gs("apiLoad"));data=Array.isArray(j.projects)?j.projects:[];memos=Array.isArray(j.memos)?j.memos:[];rev=j.rev||0;render();
+}
+async function save(){
+  busy=true;
+  try{
+    const r=await gs("apiSave",JSON.stringify({app:"bukken-board",rev:rev+1,projects:data,memos}));
+    if(r==="conflict"){await load();msg("ほかの人が先に書き換えていました。最新の内容を読み込み直しました。もう一度操作してください。")}
+    else rev++;
+  }catch(e){msg("保存できませんでした。ページを開き直してください。",true)}
+  busy=false;
+}
+/* ほかの人の書き換えを、数秒おきに確かめて取り込む */
+async function check(){
+  if(document.hidden||busy||drag||document.getElementById("dlg").open||memoEditing())return;
+  try{const v=await gs("apiRev");if(v&&v!==etag&&!busy)await load()}catch(e){}
+}
+setInterval(check,15000);
+document.addEventListener("visibilitychange",()=>{if(!document.hidden)check()});
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const $=id=>document.getElementById(id);
+const find=id=>data.find(x=>x.id===id);
+const chips=(arr,cur,key)=>arr.map(([k,v])=>`<button class="chip" data-${key}="${k}" aria-pressed="${cur===k}">${CATS[k]?`<i style="background:var(--c-${k})"></i>`:""}${v}</button>`).join("");
+
+const TOUCH=matchMedia("(pointer:coarse)").matches;
+const DRAG=TOUCH?"":' draggable="true"';
+const memoEditing=()=>document.activeElement&&document.activeElement.id==="mText"&&document.activeElement.value.trim()!=="";
+const TO={照井:"照井さんへ",山本:"山本さんへ",共有:"2人へ"};
+const when=t=>{const d=new Date(t);return `${d.getMonth()+1}/${d.getDate()} ${d.getHours()}:${String(d.getMinutes()).padStart(2,"0")}`};
+function renderMemo(){
+  const open=memos.filter(m=>!m.done).length;
+  $("mCount").textContent=open;$("mCount").hidden=!open;
+  $("fTo").innerHTML="<span>宛先</span>"+[["all","全部"],["照井","照井さんへ"],["山本","山本さんへ"],["共有","2人へ"]].map(([k,v])=>`<button class="chip" data-t="${k}" aria-pressed="${ft===k}">${v}</button>`).join("");
+  const list=memos.filter(m=>ft==="all"||m.to===ft).sort((a,b)=>(a.done-b.done)||(b.at-a.at));
+  $("mList").innerHTML=list.map(m=>`<div class="memo${m.done?" done":""}">
+    <button class="ck" data-mck="${m.id}" aria-label="済にする">${m.done?"✓":""}</button>
+    <div><div class="mh"><span class="to to-${m.to}">${TO[m.to]||esc(m.to)}</span><span>${when(m.at)}</span></div><div class="mt">${esc(m.text)}</div></div>
+    <div class="ops"><button data-med="${m.id}">直す</button><button data-mdel="${m.id}">消す</button></div>
+  </div>`).join("")||`<p class="empty">メモはまだありません。上の欄に書いて「書く」を押してください。</p>`;
+}
+function showTab(){
+  document.querySelectorAll(".tab").forEach(b=>b.setAttribute("aria-selected",b.dataset.tab===tab));
+  $("vBoard").hidden=tab!=="board";$("vMemo").hidden=tab!=="memo";
+  document.querySelectorAll(".vb").forEach(x=>x.hidden=tab!=="board");$("fTo").hidden=tab!=="memo";
+  try{localStorage.setItem("bukken-tab",tab)}catch(e){}
+}
+function render(){
+  renderMemo();showTab();
+  $("fWho").innerHTML="<span>担当</span>"+chips([["all","全員"],...WHO.map(w=>[w,w])],fw,"w");
+  $("fCat").innerHTML="<span>種類</span>"+chips([["all","すべて"],...Object.entries(CATS)],fc,"c");
+  $("board").innerHTML=WHO.filter(w=>fw==="all"||fw===w).map(w=>{
+    const list=data.filter(p=>p.who===w&&(fc==="all"||p.cat===fc));
+    return `<div class="sec" data-sec="${w}"><b>${w}</b><span>${list.length}件</span></div>`+(list.map(p=>
+      `<div class="row" data-row="${p.id}" style="--c:var(--c-${p.cat})">
+        <div class="name"${DRAG} data-p="${p.id}"><b>${esc(p.name)}</b><small>${CATS[p.cat]}</small></div>
+        <div class="track" data-track="${p.id}">${p.tasks.map((t,i)=>`<button class="blk${t.done?" done":""}${t.text.length>16?" sm":""}"${DRAG} data-p="${p.id}" data-i="${i}">${esc(t.text)}</button>`).join("")}<button class="blk add" data-add="${p.id}" aria-label="マスを追加">＋</button></div>
+      </div>`).join("")||`<p class="empty">案件はありません。ここへ動かせます。</p>`);
+  }).join("");
+}
+
+function open(mode,p,i){
+  edit={mode,p,i};const P=find(p),T=P&&P.tasks[i];
+  $("fProj").hidden=!(mode==="proj"||mode==="editProj");
+  $("fTask").hidden=!(mode==="task"||mode==="editTask");
+  $("bDel").hidden=!mode.startsWith("edit");
+  $("bDel").textContent=mode==="editProj"?"この案件を消す":"このマスを消す";
+  $("dt").textContent={proj:"案件を追加",task:"マスを追加",editTask:"マスを直す",editProj:"案件を直す"}[mode];
+  $("bOk").textContent=mode.startsWith("edit")?"保存":"追加";
+  $("pName").value=mode==="editProj"?P.name:"";$("pWho").value=mode==="editProj"?P.who:(fw==="all"?"山本":fw);$("pCat").value=mode==="editProj"?P.cat:"baibai";
+  $("tText").value=T?T.text:"";
+  $("dlg").showModal();
+  (mode.includes("ask")?$("tText"):$("pName")).focus();
+}
+
+/* スマホ：長押しで書き直し */
+let lp=null,lpFired=false;
+document.addEventListener("pointerdown",e=>{
+  if(e.pointerType!=="touch")return;
+  const b=e.target.closest(".blk[data-i]"),n=e.target.closest(".name[data-p]");if(!b&&!n)return;
+  lpFired=false;clearTimeout(lp);
+  lp=setTimeout(()=>{lpFired=true;if(navigator.vibrate)try{navigator.vibrate(20)}catch(_){}
+    if(b)open("editTask",b.dataset.p,+b.dataset.i);else open("editProj",n.dataset.p)},550);
+});
+["pointerup","pointercancel","pointermove"].forEach(t=>document.addEventListener(t,e=>{if(t==="pointermove"&&Math.abs(e.movementX)+Math.abs(e.movementY)<4)return;clearTimeout(lp)}));
+document.addEventListener("contextmenu",e=>{if(e.target.closest(".blk,.name"))e.preventDefault()});
+document.addEventListener("click",e=>{
+  if(lpFired){lpFired=false;e.preventDefault();return}
+  const tb=e.target.closest("[data-tab]");if(tb){tab=tb.dataset.tab;showTab();if(tab==="memo")$("mText").focus();return}
+  const ftb=e.target.closest("[data-t]");if(ftb){ft=ftb.dataset.t;renderMemo();return}
+  const mk=e.target.closest("[data-mck]");if(mk){const m=memos.find(x=>x.id===mk.dataset.mck);m.done=!m.done;save();render();return}
+  const md=e.target.closest("[data-mdel]");if(md){const m=memos.find(x=>x.id===md.dataset.mdel);if(delAsk===m.id){memos=memos.filter(x=>x!==m);delAsk=null;save();render()}else{delAsk=m.id;md.textContent="本当に消す";setTimeout(()=>{if(delAsk===m.id)delAsk=null;if(md.isConnected)md.textContent="消す"},3000)}return}
+  const me=e.target.closest("[data-med]");if(me){const m=memos.find(x=>x.id===me.dataset.med);$("mTo").value=m.to;$("mText").value=m.text;memos=memos.filter(x=>x!==m);mEditing=m;render();$("mText").focus();msg("書き直して「書く」を押してください。");return}
+  const w=e.target.closest("[data-w]");if(w){fw=w.dataset.w;render();return}
+  const c=e.target.closest("[data-c]");if(c){fc=c.dataset.c;render();return}
+  if(e.target.closest("#addProj")){open("proj");return}
+  const a=e.target.closest("[data-add]");if(a){open("task",a.dataset.add);return}
+  const b=e.target.closest(".blk[data-i]");
+  if(b){clearTimeout(clickT);const pid=b.dataset.p,i=+b.dataset.i;
+    if(e.detail>=2){open("editTask",pid,i);return}
+    clickT=setTimeout(()=>{const t=find(pid).tasks[i];t.done=!t.done;save();render()},230);return}
+  const n=e.target.closest(".name[data-p]");if(n&&e.detail>=2)open("editProj",n.dataset.p);
+});
+
+/* つかんで動かす */
+const clr=()=>document.querySelectorAll(".over-t,.over-b,.over-l,.over-r,.over").forEach(x=>x.classList.remove("over-t","over-b","over-l","over-r","over"));
+document.addEventListener("dragstart",e=>{
+  const b=e.target.closest(".blk[data-i]"),n=e.target.closest(".name[data-p]");
+  if(b)drag={type:"blk",p:b.dataset.p,i:+b.dataset.i};else if(n)drag={type:"row",p:n.dataset.p};else return;
+  e.dataTransfer.effectAllowed="move";try{e.dataTransfer.setData("text/plain","x")}catch(_){}
+  (b||n.closest(".row")).classList.add("dragging");
+});
+document.addEventListener("dragend",()=>{drag=null;clr();document.querySelectorAll(".dragging").forEach(x=>x.classList.remove("dragging"))});
+function target(e){
+  if(!drag)return null;
+  if(drag.type==="blk"){
+    const b=e.target.closest(".blk[data-i]");
+    if(b){const r=b.getBoundingClientRect();return{el:b,p:b.dataset.p,i:+b.dataset.i,after:e.clientX>r.left+r.width/2}}
+    const row=e.target.closest(".row");if(row)return{el:null,p:row.dataset.row,i:find(row.dataset.row).tasks.length,after:false};
+    return null;
+  }
+  const row=e.target.closest(".row");
+  if(row){const r=row.getBoundingClientRect();return{el:row,p:row.dataset.row,after:e.clientY>r.top+r.height/2}}
+  const sec=e.target.closest(".sec")||(e.target.closest(".empty")&&e.target.closest(".empty").previousElementSibling);
+  if(sec&&sec.dataset.sec)return{el:sec,sec:sec.dataset.sec};
+  return null;
+}
+document.addEventListener("dragover",e=>{
+  const t=target(e);if(!t)return;e.preventDefault();clr();if(!t.el)return;
+  if(t.sec)t.el.classList.add("over");
+  else if(drag.type==="blk")t.el.classList.add(t.after?"over-r":"over-l");
+  else t.el.classList.add(t.after?"over-b":"over-t");
+});
+document.addEventListener("drop",e=>{
+  const t=target(e);if(!t)return;e.preventDefault();
+  if(drag.type==="blk"){
+    const from=find(drag.p),to=find(t.p);let idx=t.i+(t.after?1:0);
+    const [item]=from.tasks.splice(drag.i,1);
+    if(from===to&&drag.i<idx)idx--;
+    to.tasks.splice(idx,0,item);
+  }else{
+    const P=find(drag.p);
+    if(t.sec){data=data.filter(x=>x!==P);P.who=t.sec;data.push(P)}
+    else if(t.p!==drag.p){const T=find(t.p);data=data.filter(x=>x!==P);P.who=T.who;data.splice(data.indexOf(T)+(t.after?1:0),0,P)}
+  }
+  drag=null;save();render();
+});
+
+$("bCancel").onclick=()=>$("dlg").close();
+$("bDel").onclick=()=>{const P=find(edit.p);
+  if(edit.mode==="editProj")data=data.filter(x=>x.id!==edit.p);else P.tasks.splice(edit.i,1);
+  save();render();$("dlg").close()};
+$("frm").addEventListener("submit",e=>{
+  e.preventDefault();const P=find(edit.p),nm=$("pName").value.trim(),tx=$("tText").value.trim();
+  if(edit.mode==="proj"&&nm)data.push({id:"p"+Date.now(),who:$("pWho").value,cat:$("pCat").value,name:nm,tasks:[]});
+  if(edit.mode==="editProj"){P.name=nm||P.name;P.who=$("pWho").value;P.cat=$("pCat").value}
+  if(edit.mode==="task"&&tx)P.tasks.push({text:tx,done:false});
+  if(edit.mode==="editTask"&&tx)P.tasks[edit.i].text=tx;
+  save();render();$("dlg").close();
+});
+let mEditing=null,delAsk=null;
+$("mForm").addEventListener("submit",e=>{
+  e.preventDefault();const tx=$("mText").value.trim();if(!tx)return;
+  if(mEditing){const id=mEditing.id;memos=memos.filter(x=>x.id!==id);mEditing.text=tx;mEditing.to=$("mTo").value;memos.push(mEditing);mEditing=null}
+  else memos.push({id:"m"+Date.now(),to:$("mTo").value,text:tx,at:Date.now(),done:false});
+  $("mText").value="";save();render();
+});
+$("mText").addEventListener("keydown",e=>{if(e.key==="Enter"&&(e.ctrlKey||e.metaKey)){e.preventDefault();$("mForm").requestSubmit()}});
+if(TOUCH)$("help").textContent="「＋」でマスを足す。マスを押すと「済」、長押しで書き直し。並べ替えはパソコンで。";
+try{const t=localStorage.getItem("bukken-tab");if(t==="memo"||t==="board")tab=t}catch(e){}
+(async()=>{
+  try{
+    const r=await msalApp.handleRedirectPromise();
+    acct=(r&&r.account)||msalApp.getAllAccounts()[0]||null;
+    if(!acct){$("signin").hidden=false;return}
+    $("who").textContent=acct.username;
+    await load();
+  }catch(e){console.error(e);msg("データを読み込めませんでした。ページを開き直してください。",true)}
+})();
+$("bSignin").onclick=()=>msalApp.loginRedirect({scopes:CFG.scopes,prompt:"select_account"});
+}
+</script>
+
+</body></html>
