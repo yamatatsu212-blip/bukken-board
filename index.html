@@ -340,12 +340,17 @@ if(TOUCH)$("help").textContent="「＋」でマスを足す。マスを押すと
 try{const t=localStorage.getItem("bukken-tab");if(t==="memo"||t==="board")tab=t}catch(e){}
 (async()=>{
   try{
+    await msalApp.initialize();
     const r=await msalApp.handleRedirectPromise();
     acct=(r&&r.account)||msalApp.getAllAccounts()[0]||null;
     if(!acct){$("signin").hidden=false;return}
     $("who").textContent=acct.username;
+    if(CFG.driveId.startsWith("__")){
+      const m=await gfetch("/me/drive/root:/"+encodeURIComponent("0 共有")+"/04_ツール/"+encodeURIComponent("物件ボード")+"/"+encodeURIComponent("データ")+"/data.json?$select=id,parentReference");
+      const j=await m.json();CFG.driveId=j.parentReference.driveId;CFG.itemId=j.id;window.__ids={driveId:CFG.driveId,itemId:CFG.itemId};
+    }
     await load();
-  }catch(e){console.error(e);msg("データを読み込めませんでした。ページを開き直してください。",true)}
+  }catch(e){console.error(e);window.__err=String(e&&e.message||e);msg("データを読み込めませんでした。ページを開き直してください。",true)}
 })();
 $("bSignin").onclick=()=>msalApp.loginRedirect({scopes:CFG.scopes,prompt:"select_account"});
 }
