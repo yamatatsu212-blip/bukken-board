@@ -141,7 +141,7 @@ let data=[],memos=[],tab="board",ft="all",rev=0,fw="all",fc="all",edit=null,drag
 const msg=(t,keep)=>{const m=document.getElementById("msg");m.textContent=t;m.hidden=!t;clearTimeout(msg.t);if(t&&!keep)msg.t=setTimeout(()=>m.hidden=true,6000)};
 /* 会社のOneDrive（共有フォルダーの データ\data.json）を読み書きする */
 const CFG={clientId:"45942ef2-ebab-4356-b676-348c44776b9e",tenant:"63628c3e-3211-46a1-87c2-a9ef8cdead7d",
-  driveId:"__DRIVE__",itemId:"__ITEM__",scopes:["Files.ReadWrite.All"]};
+  driveId:"b!fRJSFikuREy3OLCw4vuPba3q3ZVQWXNFvawxENXjAvioBXrHnjPRRLiC9GTK_AW1",itemId:"01SOMFOWJZRJ6AEJ3NF5DZUIKQEKN4327N",scopes:["Files.ReadWrite.All"]};
 const G="https://graph.microsoft.com/v1.0";
 let etag=null,acct=null;
 const msalApp=new msal.PublicClientApplication({auth:{clientId:CFG.clientId,authority:"https://login.microsoftonline.com/"+CFG.tenant,redirectUri:location.origin+location.pathname},cache:{cacheLocation:"localStorage"}});
